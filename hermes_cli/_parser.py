@@ -13,6 +13,23 @@ because its dispatch is tightly coupled to module-level ``cmd_*`` functions.
 import argparse
 
 
+class _HermesArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser with Hermes-specific post-parse normalization."""
+
+    def parse_args(self, args=None, namespace=None):  # type: ignore[override]
+        namespace = super().parse_args(args, namespace)
+        chat_skills = getattr(namespace, "chat_skills", None)
+        if chat_skills is not None:
+            skills = getattr(namespace, "skills", None) or []
+            if not isinstance(skills, list):
+                skills = [skills]
+            if not isinstance(chat_skills, list):
+                chat_skills = [chat_skills]
+            namespace.skills = [*skills, *chat_skills]
+            delattr(namespace, "chat_skills")
+        return namespace
+
+
 # `--profile` / `-p` is consumed by ``main._apply_profile_override`` before
 # argparse runs (it sets ``HERMES_HOME`` and strips itself from ``sys.argv``),
 # so it isn't on the parser. Listed here so all "carry over on relaunch"
@@ -88,7 +105,7 @@ def build_top_level_parser():
     ``chat_parser.set_defaults(func=cmd_chat)`` and continues registering
     other subparsers via ``subparsers.add_parser(...)``.
     """
-    parser = argparse.ArgumentParser(
+    parser = _HermesArgumentParser(
         prog="hermes",
         description="Hermes Agent - AI assistant with tool-calling capabilities",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -264,6 +281,7 @@ def build_top_level_parser():
         "-s",
         "--skills",
         action="append",
+        dest="chat_skills",
         default=argparse.SUPPRESS,
         help="Preload one or more skills for the session (repeat flag or comma-separate)",
     )
